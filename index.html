@@ -119,7 +119,7 @@
             id="vmSecretKey"
             type="text"
             spellcheck="false"
-            class="w-[195px] sm:w-[235px] bg-[#050507] text-[#22d3ee] px-2.5 py-1.5 text-[12px] outline-none"
+            class="w-[190px] sm:w-[235px] bg-[#050507] text-[#22d3ee] px-2.5 py-1.5 text-[12px] outline-none"
           />
           <button
             id="btnGenSecret"
@@ -174,11 +174,11 @@
           ></textarea>
         </div>
 
-        <!-- RIGHT PANE: FEISTEL S-BOX VM BYTECODE -->
+        <!-- RIGHT PANE: TRUE REGISTER VM BYTECODE (ZERO LOADSTRING) -->
         <div class="flex flex-col overflow-hidden">
           <div class="h-[28px] bg-[#0a0a0e] border-b border-[#222229] px-3 flex items-center justify-between text-[11px] font-bold text-[#71717a] shrink-0">
-            <span>PROTECTED VM // FEISTEL-SBOX</span>
-            <span id="vmMetrics" class="text-[#ef4444]">ZERO-KEY-IN-FILE</span>
+            <span>REGISTER VM // ZERO-LOADSTRING</span>
+            <span id="vmMetrics" class="text-[#ef4444]">FEISTEL-SBOX</span>
           </div>
           <textarea
             id="vmOut"
@@ -269,7 +269,7 @@
 
       const VALID_GATE_KEYS = new Set(["cutegirl", "CTG-2026", "1313"]);
 
-      // Pre-populated WalkSpeed Test GUI Luau script
+      // Working Roblox Luau WalkSpeed Test GUI Script
       const WALKSPEED_GUI_SCRIPT = [
         'local Players = game:GetService("Players")',
         'local lp = Players.LocalPlayer',
@@ -353,7 +353,7 @@
         'end)'
       ].join("\n");
 
-      const DECOY_CONSTANTS = [
+      const DECOY_STRINGS = [
         "HttpService", "TweenService", "MarketplaceService", "DataStoreService",
         "RunService", "UserInputService", "ReplicatedStorage", "Lighting",
         "SoundService", "StarterGui", "CoreGui", "Debris", "PathfindingService",
@@ -361,17 +361,16 @@
         "GuiService", "TeleportService", "BadgeService", "AssetService",
         "Heartbeat", "RenderStepped", "Stepped", "InputBegan", "InputEnded",
         "Touched", "TouchEnded", "ChildAdded", "DescendantAdded", "AncestryChanged",
-        "CFrame", "Vector3", "Color3", "UDim2", "Ray", "Region3", "BrickColor",
-        "FindFirstChild", "WaitForChild", "GetChildren", "GetDescendants", "Clone",
-        "Destroy", "IsA", "GetAttribute", "SetAttribute", "FireServer", "InvokeServer",
-        "OnClientEvent", "Camera", "CurrentCamera", "ViewportSize", "WorldToViewportPoint",
-        "PrimaryPart", "HumanoidRootPart", "Head", "Torso", "UpperTorso", "LowerTorso",
-        "Health", "MaxHealth", "HipHeight", "AutoRotate", "PlatformStand", "Sit",
-        "Transparency", "CanCollide", "Anchored", "Material", "Reflectance",
-        "Position", "Orientation", "Velocity", "AssemblyLinearVelocity", "Size",
-        "Ambient", "Brightness", "ClockTime", "FogEnd", "GlobalShadows",
-        "TELEMETRY_SYNC", "PACKET_HANDSHAKE", "SESSION_NONCE", "CACHE_INVALIDATE",
-        "RENDER_PIPELINE", "PHYSICS_STEP", "NET_REPLICATION", "AUTH_CHALLENGE"
+        "Ray", "Region3", "BrickColor", "FindFirstChild", "GetChildren",
+        "GetDescendants", "Clone", "IsA", "GetAttribute", "SetAttribute",
+        "FireServer", "InvokeServer", "OnClientEvent", "Camera", "CurrentCamera",
+        "ViewportSize", "WorldToViewportPoint", "PrimaryPart", "HumanoidRootPart",
+        "Head", "Torso", "UpperTorso", "LowerTorso", "Health", "MaxHealth",
+        "HipHeight", "AutoRotate", "PlatformStand", "Sit", "Transparency",
+        "CanCollide", "Anchored", "Material", "Reflectance", "Orientation",
+        "Velocity", "AssemblyLinearVelocity", "Ambient", "Brightness", "ClockTime",
+        "FogEnd", "GlobalShadows", "TELEMETRY_SYNC", "PACKET_HANDSHAKE",
+        "SESSION_NONCE", "CACHE_INVALIDATE", "RENDER_PIPELINE", "NET_REPLICATION"
       ];
 
       let lastLoaderKeyed = true;
@@ -435,7 +434,7 @@
       }
 
       /* ----------------------------------------------------------
-         32-BIT BITWISE HELPERS & 16-ROUND FEISTEL / S-BOX ENGINE
+         16-ROUND FEISTEL + 256-ENTRY S-BOX CRYPTOGRAPHIC ENGINE
       ---------------------------------------------------------- */
       function rotl32(x, n) {
         x = x >>> 0;
@@ -450,10 +449,6 @@
       }
 
       function deriveFeistelSchedule(secretKeyStr, saltA, saltB) {
-        // Matches Luau runtime constants:
-        // math.floor(Vector3.new(3,4,5).Magnitude * 1000) == 7071
-        // CFrame.new(10,20,30).Y == 20
-        // Enum.Material.Plastic.Value == 256
         const invVec = 7071;
         const invCfY = 20;
         const invMat = 256;
@@ -553,86 +548,355 @@
       }
 
       /* ----------------------------------------------------------
-         POLYMORPHIC BYTECODE CHUNK COMPILER (CHOPPED + SHUFFLED + FEISTEL-SBOX)
-         Splits the full Luau chunk into non-linear polymorphic VM frames
-         with 75+ shuffled decoy constants & junk instructions so nested
-         functions, ScreenGui, UDim2, Color3, and Events execute natively
-         while zero plaintext or secret keys exist anywhere in the file.
+         FULL LUAU LEXER, AST PARSER & REGISTER VM COMPILER
+         Zero loadstring(source): compiles Luau code directly into
+         register/upvalue VM prototypes with closures, methods,
+         field assignments, conditionals, and binary operators.
       ---------------------------------------------------------- */
-      function compileHardenedVm(src, secretKey) {
+      function tokenizeLuau(src) {
+        const tokens = [];
+        let i = 0;
+        const n = src.length;
+        const keywords = new Set([
+          "local", "function", "end", "if", "then", "else", "elseif",
+          "return", "and", "or", "not", "true", "false", "nil", "while", "do"
+        ]);
+
+        while (i < n) {
+          const ch = src[i];
+          if (/\s/.test(ch)) {
+            i++;
+            continue;
+          }
+          // Comments
+          if (ch === "-" && src[i + 1] === "-") {
+            i += 2;
+            while (i < n && src[i] !== "\n") i++;
+            continue;
+          }
+          // String literals
+          if (ch === '"' || ch === "'") {
+            const quote = ch;
+            i++;
+            let str = "";
+            while (i < n && src[i] !== quote) {
+              if (src[i] === "\\") {
+                i++;
+                const esc = src[i] || "";
+                if (esc === "n") str += "\n";
+                else if (esc === "t") str += "\t";
+                else if (esc === "r") str += "\r";
+                else str += esc;
+                i++;
+              } else {
+                str += src[i++];
+              }
+            }
+            if (src[i] === quote) i++;
+            tokens.push({ type: "STRING", value: str });
+            continue;
+          }
+          // Numbers
+          if (/[0-9]/.test(ch)) {
+            let numStr = "";
+            while (i < n && /[0-9.]/.test(src[i])) {
+              numStr += src[i++];
+            }
+            tokens.push({ type: "NUMBER", value: Number(numStr) });
+            continue;
+          }
+          // Identifiers & Keywords
+          if (/[A-Za-z_]/.test(ch)) {
+            let ident = "";
+            while (i < n && /[A-Za-z0-9_]/.test(src[i])) {
+              ident += src[i++];
+            }
+            if (keywords.has(ident)) {
+              tokens.push({ type: "KW", value: ident });
+            } else {
+              tokens.push({ type: "IDENT", value: ident });
+            }
+            continue;
+          }
+          // Multi-char operators
+          const two = src.slice(i, i + 2);
+          if (["==", "~=", "<=", ">=", ".."].includes(two)) {
+            tokens.push({ type: "SYM", value: two });
+            i += 2;
+            continue;
+          }
+          // Single-char symbols
+          tokens.push({ type: "SYM", value: ch });
+          i++;
+        }
+        tokens.push({ type: "EOF", value: "" });
+        return tokens;
+      }
+
+      function parseLuauAST(tokens) {
+        let pos = 0;
+        function peek(off = 0) {
+          return tokens[pos + off] || { type: "EOF", value: "" };
+        }
+        function match(type, val) {
+          const t = peek();
+          if (t.type === type && (val === undefined || t.value === val)) {
+            pos++;
+            return t;
+          }
+          return null;
+        }
+        function expect(type, val) {
+          const t = match(type, val);
+          if (!t) {
+            const cur = peek();
+            throw new Error("Syntax error near '" + cur.value + "'");
+          }
+          return t;
+        }
+
+        function parseBlock(stopWords) {
+          const stmts = [];
+          while (peek().type !== "EOF") {
+            const t = peek();
+            if (t.type === "KW" && stopWords.includes(t.value)) {
+              break;
+            }
+            stmts.push(parseStatement());
+          }
+          return stmts;
+        }
+
+        function parseFuncBody() {
+          expect("SYM", "(");
+          const params = [];
+          if (!match("SYM", ")")) {
+            do {
+              params.push(expect("IDENT").value);
+            } while (match("SYM", ","));
+            expect("SYM", ")");
+          }
+          const body = parseBlock(["end"]);
+          expect("KW", "end");
+          return { type: "FunctionExpr", params, body };
+        }
+
+        function parsePrimary() {
+          const t = peek();
+          if (match("NUMBER")) return { type: "Literal", value: t.value };
+          if (match("STRING")) return { type: "Literal", value: t.value };
+          if (match("KW", "true")) return { type: "Literal", value: true };
+          if (match("KW", "false")) return { type: "Literal", value: false };
+          if (match("KW", "nil")) return { type: "Literal", value: null };
+          if (match("KW", "function")) return parseFuncBody();
+          if (match("SYM", "(")) {
+            const expr = parseExpr();
+            expect("SYM", ")");
+            return expr;
+          }
+          if (match("IDENT")) {
+            return { type: "Ident", name: t.value };
+          }
+          throw new Error("Unexpected token in expression: '" + t.value + "'");
+        }
+
+        function parseSuffixExpr() {
+          let expr = parsePrimary();
+          while (true) {
+            if (match("SYM", ".")) {
+              const prop = expect("IDENT").value;
+              expr = { type: "MemberExpr", object: expr, property: prop };
+            } else if (match("SYM", ":")) {
+              const method = expect("IDENT").value;
+              const args = parseCallArgs();
+              expr = { type: "MethodCallExpr", object: expr, method, args };
+            } else if (peek().type === "SYM" && peek().value === "(") {
+              const args = parseCallArgs();
+              expr = { type: "CallExpr", callee: expr, args };
+            } else {
+              break;
+            }
+          }
+          return expr;
+        }
+
+        function parseCallArgs() {
+          expect("SYM", "(");
+          const args = [];
+          if (!match("SYM", ")")) {
+            do {
+              args.push(parseExpr());
+            } while (match("SYM", ","));
+            expect("SYM", ")");
+          }
+          return args;
+        }
+
+        function parseUnary() {
+          if (match("SYM", "-")) {
+            return { type: "UnaryExpr", op: "-", arg: parseUnary() };
+          }
+          if (match("KW", "not")) {
+            return { type: "UnaryExpr", op: "not", arg: parseUnary() };
+          }
+          return parseSuffixExpr();
+        }
+
+        function parseMulDiv() {
+          let left = parseUnary();
+          while (peek().type === "SYM" && (peek().value === "*" || peek().value === "/")) {
+            const op = match("SYM").value;
+            left = { type: "BinaryExpr", op, left, right: parseUnary() };
+          }
+          return left;
+        }
+
+        function parseAddSub() {
+          let left = parseMulDiv();
+          while (peek().type === "SYM" && (peek().value === "+" || peek().value === "-")) {
+            const op = match("SYM").value;
+            left = { type: "BinaryExpr", op, left, right: parseMulDiv() };
+          }
+          return left;
+        }
+
+        function parseCompare() {
+          let left = parseAddSub();
+          while (peek().type === "SYM" && ["==", "~=", "<", ">", "<=", ">="].includes(peek().value)) {
+            const op = match("SYM").value;
+            left = { type: "BinaryExpr", op, left, right: parseAddSub() };
+          }
+          return left;
+        }
+
+        function parseAnd() {
+          let left = parseCompare();
+          while (match("KW", "and")) {
+            left = { type: "LogicalExpr", op: "and", left, right: parseCompare() };
+          }
+          return left;
+        }
+
+        function parseOr() {
+          let left = parseAnd();
+          while (match("KW", "or")) {
+            left = { type: "LogicalExpr", op: "or", left, right: parseAnd() };
+          }
+          return left;
+        }
+
+        function parseExpr() {
+          return parseOr();
+        }
+
+        function parseStatement() {
+          if (match("KW", "local")) {
+            if (match("KW", "function")) {
+              const name = expect("IDENT").value;
+              const fn = parseFuncBody();
+              return { type: "LocalFuncDecl", name, fn };
+            }
+            const name = expect("IDENT").value;
+            let init = { type: "Literal", value: null };
+            if (match("SYM", "=")) {
+              init = parseExpr();
+            }
+            return { type: "LocalVarDecl", name, init };
+          }
+
+          if (match("KW", "function")) {
+            const name = expect("IDENT").value;
+            const fn = parseFuncBody();
+            return { type: "GlobalFuncDecl", name, fn };
+          }
+
+          if (match("KW", "if")) {
+            const cond = parseExpr();
+            expect("KW", "then");
+            const consequent = parseBlock(["elseif", "else", "end"]);
+            const branches = [{ cond, body: consequent }];
+            while (match("KW", "elseif")) {
+              const eCond = parseExpr();
+              expect("KW", "then");
+              const eBody = parseBlock(["elseif", "else", "end"]);
+              branches.push({ cond: eCond, body: eBody });
+            }
+            let alternate = null;
+            if (match("KW", "else")) {
+              alternate = parseBlock(["end"]);
+            }
+            expect("KW", "end");
+            return { type: "IfStmt", branches, alternate };
+          }
+
+          if (match("KW", "return")) {
+            if (peek().type === "KW" && ["end", "else", "elseif"].includes(peek().value)) {
+              return { type: "ReturnStmt", arg: null };
+            }
+            return { type: "ReturnStmt", arg: parseExpr() };
+          }
+
+          const target = parseSuffixExpr();
+          if (match("SYM", "=")) {
+            const value = parseExpr();
+            return { type: "AssignStmt", target, value };
+          }
+          return { type: "ExprStmt", expr: target };
+        }
+
+        const body = parseBlock([]);
+        return { type: "Program", body };
+      }
+
+      /* ----------------------------------------------------------
+         TRUE REGISTER + UPVALUE VM COMPILER (ZERO LOADSTRING)
+      ---------------------------------------------------------- */
+      function compileAstToRegisterVM(ast, secretKey) {
         const saltA = (cryptoRandInt(0x10000, 0x7FFFFFFF)) >>> 0;
         const saltB = (cryptoRandInt(0x10000, 0x7FFFFFFF)) >>> 0;
 
         const schedule = deriveFeistelSchedule(secretKey, saltA, saltB);
         const { sbox } = buildFeistelSBox(schedule);
 
-        const srcBytes = Array.from(new TextEncoder().encode(src));
-
-        // Build shuffled constant pool containing real segmented slices + 78 decoy constants
-        const realSliceCount = cryptoRandInt(14, 22);
-        const sliceLen = Math.max(1, Math.ceil(srcBytes.length / realSliceCount));
-        const realSlices = [];
-        for (let offset = 0; offset < srcBytes.length; offset += sliceLen) {
-          realSlices.push(srcBytes.slice(offset, offset + sliceLen));
-        }
-
+        // Shared Shuffled Constant Pool (Real constants + 76 Decoy constants)
         const poolEntries = [];
-        realSlices.forEach((sliceBytes, idx) => {
-          poolEntries.push({
-            isReal: true,
-            order: idx,
-            kind: 3, // string bytes
-            rawBytes: sliceBytes
-          });
-        });
+        const constLookup = new Map();
 
-        const decoyCount = cryptoRandInt(74, 92);
-        for (let d = 0; d < decoyCount; d++) {
-          const mode = d % 3;
-          if (mode === 0) {
-            const fakeStr = DECOY_CONSTANTS[cryptoRandInt(0, DECOY_CONSTANTS.length - 1)] + "_" + cryptoRandInt(10, 999);
-            poolEntries.push({
-              isReal: false,
-              order: -1,
-              kind: 3,
-              rawBytes: Array.from(new TextEncoder().encode(fakeStr))
-            });
-          } else if (mode === 1) {
-            const fakeNum = String(cryptoRandInt(100, 999999));
-            poolEntries.push({
-              isReal: false,
-              order: -1,
-              kind: 2,
-              rawBytes: Array.from(new TextEncoder().encode(fakeNum))
-            });
+        function addRealConstant(val) {
+          const typeTag = val === null ? "nil" : typeof val;
+          const mapKey = typeTag + ":" + String(val);
+          if (constLookup.has(mapKey)) {
+            return constLookup.get(mapKey);
+          }
+          let kind = 3;
+          let rawBytes = [];
+          if (val === null) {
+            kind = 0;
+            rawBytes = [0];
+          } else if (typeof val === "boolean") {
+            kind = 1;
+            rawBytes = [val ? 1 : 0];
+          } else if (typeof val === "number") {
+            kind = 2;
+            rawBytes = Array.from(new TextEncoder().encode(String(val)));
           } else {
-            poolEntries.push({
-              isReal: false,
-              order: -1,
-              kind: 1,
-              rawBytes: [d % 2 === 0 ? 1 : 0]
-            });
+            kind = 3;
+            rawBytes = Array.from(new TextEncoder().encode(String(val)));
           }
+
+          const tempId = poolEntries.length;
+          poolEntries.push({
+            tempId,
+            isReal: true,
+            kind,
+            rawBytes
+          });
+          constLookup.set(mapKey, tempId);
+          return tempId;
         }
 
-        // Fisher-Yates shuffle the combined constant pool
-        for (let i = poolEntries.length - 1; i > 0; i--) {
-          const j = cryptoRandInt(0, i);
-          const tmp = poolEntries[i];
-          poolEntries[i] = poolEntries[j];
-          poolEntries[j] = tmp;
-        }
-
-        // Map real slice order -> shuffled pool index (0-based)
-        const realOrderToPoolIdx = new Array(realSlices.length);
-        poolEntries.forEach((entry, poolIdx) => {
-          if (entry.isReal) {
-            realOrderToPoolIdx[entry.order] = poolIdx;
-          }
-        });
-
-        // Randomized OpCodes per build
-        const opNums = Array.from({ length: 200 }, (_, i) => i + 17);
+        // Shuffled OpCodes per build
+        const opNums = Array.from({ length: 220 }, (_, i) => i + 17);
         for (let i = opNums.length - 1; i > 0; i--) {
           const j = cryptoRandInt(0, i);
           const t = opNums[i];
@@ -640,99 +904,425 @@
           opNums[j] = t;
         }
 
-        const OP_LOAD_SLICE = opNums[0];
-        const OP_APPEND_BUF = opNums[1];
-        const OP_JUNK_ALU   = opNums[2];
-        const OP_JUNK_NOP   = opNums[3];
-        const OP_JMP_REL    = opNums[4];
-        const OP_DISPATCH   = opNums[5];
+        const OP = {
+          LOADK:    opNums[0],
+          MOVE:     opNums[1],
+          GETG:     opNums[2],
+          SETG:     opNums[3],
+          GETUP:    opNums[4],
+          SETUP:    opNums[5],
+          GETK:     opNums[6],
+          SETK:     opNums[7],
+          SELF:     opNums[8],
+          PUSHARG:  opNums[9],
+          CALL:     opNums[10],
+          CLOSURE:  opNums[11],
+          ADD:      opNums[12],
+          SUB:      opNums[13],
+          MUL:      opNums[14],
+          DIV:      opNums[15],
+          EQ:       opNums[16],
+          NEQ:      opNums[17],
+          LT:       opNums[18],
+          LE:       opNums[19],
+          UNM:      opNums[20],
+          NOT:      opNums[21],
+          JMP:      opNums[22],
+          JMPF:     opNums[23],
+          JMPT:     opNums[24],
+          RET:      opNums[25],
+          JUNK_ALU: opNums[26],
+          JUNK_NOP: opNums[27]
+        };
 
-        // Construct polymorphic VM instruction stream with junk instructions & opaque jumps
-        const rawInst = [];
-        for (let j = 0; j < cryptoRandInt(16, 26); j++) {
-          rawInst.push([
-            cryptoRandInt(0, 1) === 0 ? OP_JUNK_ALU : OP_JUNK_NOP,
-            cryptoRandInt(4, 15),
-            cryptoRandInt(0, poolEntries.length - 1),
-            cryptoRandInt(1, 255)
-          ]);
-        }
+        const protos = [];
 
-        for (let s = 0; s < realOrderToPoolIdx.length; s++) {
-          const poolIdx = realOrderToPoolIdx[s];
-          const regSlot = cryptoRandInt(1, 3);
+        function compilePrototype(params, bodyStmts, parentCtx) {
+          const protoIdx = protos.length;
+          const protoRecord = {
+            index: protoIdx,
+            paramCount: params.length,
+            regCount: 16,
+            rawInst: [],
+            constPatchLocations: []
+          };
+          protos.push(protoRecord);
 
-          // Opaque jump over decoy block
-          const decoyBlockLen = cryptoRandInt(3, 6);
-          rawInst.push([OP_JMP_REL, decoyBlockLen + 1, cryptoRandInt(0, 255), cryptoRandInt(0, 255)]);
-          for (let dj = 0; dj < decoyBlockLen; dj++) {
-            rawInst.push([
-              dj % 2 === 0 ? OP_JUNK_ALU : OP_JUNK_NOP,
-              cryptoRandInt(4, 15),
-              cryptoRandInt(0, poolEntries.length - 1),
-              cryptoRandInt(1, 255)
-            ]);
+          const ctx = {
+            parent: parentCtx,
+            locals: new Map(),
+            nextReg: 0
+          };
+
+          function allocReg() {
+            const r = ctx.nextReg++;
+            if (ctx.nextReg + 8 > protoRecord.regCount) {
+              protoRecord.regCount = ctx.nextReg + 8;
+            }
+            return r;
           }
 
-          rawInst.push([OP_LOAD_SLICE, regSlot, poolIdx, cryptoRandInt(1, 255)]);
-          rawInst.push([OP_APPEND_BUF, regSlot, cryptoRandInt(4, 15), cryptoRandInt(1, 255)]);
+          function emit(op, a, b, c) {
+            const idx = protoRecord.rawInst.length;
+            protoRecord.rawInst.push([op & 255, a & 255, b & 255, c & 255]);
+            return idx;
+          }
 
-          const postJunk = cryptoRandInt(4, 8);
-          for (let pj = 0; pj < postJunk; pj++) {
-            rawInst.push([
-              pj % 2 === 0 ? OP_JUNK_ALU : OP_JUNK_NOP,
-              cryptoRandInt(4, 15),
-              cryptoRandInt(0, poolEntries.length - 1),
-              cryptoRandInt(1, 255)
-            ]);
+          function emitConstOp(op, a, constTempId, c) {
+            const idx = emit(op, a, 0, c);
+            protoRecord.constPatchLocations.push({ instIdx: idx, field: 2, tempId: constTempId });
+            return idx;
+          }
+
+          function emitConstField3(op, a, b, constTempId) {
+            const idx = emit(op, a, b, 0);
+            protoRecord.constPatchLocations.push({ instIdx: idx, field: 3, tempId: constTempId });
+            return idx;
+          }
+
+          function emitJunkCluster() {
+            const count = cryptoRandInt(3, 6);
+            // Opaque jump over junk cluster so execution is 100% deterministic & zero-overhead
+            const jmpIdx = emit(OP.JMP, count + 1, cryptoRandInt(0, 255), cryptoRandInt(0, 255));
+            for (let k = 0; k < count; k++) {
+              const jOp = k % 2 === 0 ? OP.JUNK_ALU : OP.JUNK_NOP;
+              const jReg = cryptoRandInt(210, 250);
+              emit(jOp, jReg, cryptoRandInt(1, 254), cryptoRandInt(1, 254));
+            }
+            return jmpIdx;
+          }
+
+          // Bind parameters to registers 0..params.length-1
+          for (let p = 0; p < params.length; p++) {
+            const r = allocReg();
+            ctx.locals.set(params[p], r);
+          }
+
+          function resolveVar(name) {
+            if (ctx.locals.has(name)) {
+              return { scope: "local", reg: ctx.locals.get(name) };
+            }
+            let cur = ctx.parent;
+            let depth = 1;
+            while (cur) {
+              if (cur.locals.has(name)) {
+                return { scope: "upval", depth, reg: cur.locals.get(name) };
+              }
+              cur = cur.parent;
+              depth++;
+            }
+            return { scope: "global" };
+          }
+
+          function compileExpr(node) {
+            if (node.type === "Literal") {
+              const dst = allocReg();
+              const cid = addRealConstant(node.value);
+              emitConstOp(OP.LOADK, dst, cid, cryptoRandInt(0, 255));
+              return dst;
+            }
+
+            if (node.type === "Ident") {
+              const info = resolveVar(node.name);
+              if (info.scope === "local") {
+                return info.reg;
+              }
+              const dst = allocReg();
+              if (info.scope === "upval") {
+                emit(OP.GETUP, dst, info.depth, info.reg);
+              } else {
+                const cid = addRealConstant(node.name);
+                emitConstOp(OP.GETG, dst, cid, cryptoRandInt(0, 255));
+              }
+              return dst;
+            }
+
+            if (node.type === "FunctionExpr") {
+              const childProtoIdx = compilePrototype(node.params, node.body, ctx);
+              const dst = allocReg();
+              emit(OP.CLOSURE, dst, childProtoIdx, cryptoRandInt(0, 255));
+              return dst;
+            }
+
+            if (node.type === "MemberExpr") {
+              const objReg = compileExpr(node.object);
+              const dst = allocReg();
+              const propId = addRealConstant(node.property);
+              emitConstField3(OP.GETK, dst, objReg, propId);
+              return dst;
+            }
+
+            if (node.type === "MethodCallExpr") {
+              const objReg = compileExpr(node.object);
+              const fnReg = allocReg();
+              const selfReg = allocReg();
+              const methodId = addRealConstant(node.method);
+              emitConstField3(OP.SELF, fnReg, objReg, methodId);
+              emit(OP.MOVE, selfReg, objReg, 0);
+
+              const argRegs = [selfReg];
+              for (const argNode of node.args) {
+                argRegs.push(compileExpr(argNode));
+              }
+              for (const ar of argRegs) {
+                emit(OP.PUSHARG, ar, 0, 0);
+              }
+              const retReg = allocReg();
+              emit(OP.CALL, retReg, fnReg, argRegs.length);
+              return retReg;
+            }
+
+            if (node.type === "CallExpr") {
+              const fnReg = compileExpr(node.callee);
+              const argRegs = [];
+              for (const argNode of node.args) {
+                argRegs.push(compileExpr(argNode));
+              }
+              for (const ar of argRegs) {
+                emit(OP.PUSHARG, ar, 0, 0);
+              }
+              const retReg = allocReg();
+              emit(OP.CALL, retReg, fnReg, argRegs.length);
+              return retReg;
+            }
+
+            if (node.type === "UnaryExpr") {
+              const sub = compileExpr(node.arg);
+              const dst = allocReg();
+              emit(node.op === "-" ? OP.UNM : OP.NOT, dst, sub, 0);
+              return dst;
+            }
+
+            if (node.type === "LogicalExpr") {
+              const dst = allocReg();
+              const leftReg = compileExpr(node.left);
+              emit(OP.MOVE, dst, leftReg, 0);
+              const jmpIdx = emit(node.op === "and" ? OP.JMPF : OP.JMPT, dst, 0, 0);
+              const rightReg = compileExpr(node.right);
+              emit(OP.MOVE, dst, rightReg, 0);
+              const offset = protoRecord.rawInst.length - jmpIdx;
+              protoRecord.rawInst[jmpIdx][2] = offset & 255;
+              return dst;
+            }
+
+            if (node.type === "BinaryExpr") {
+              const lReg = compileExpr(node.left);
+              const rReg = compileExpr(node.right);
+              const dst = allocReg();
+              const map = {
+                "+": OP.ADD, "-": OP.SUB, "*": OP.MUL, "/": OP.DIV,
+                "==": OP.EQ, "~=": OP.NEQ, "<": OP.LT, "<=": OP.LE
+              };
+              if (map[node.op] !== undefined) {
+                emit(map[node.op], dst, lReg, rReg);
+              } else if (node.op === ">") {
+                emit(OP.LT, dst, rReg, lReg);
+              } else if (node.op === ">=") {
+                emit(OP.LE, dst, rReg, lReg);
+              }
+              return dst;
+            }
+
+            throw new Error("Unsupported AST expression: " + node.type);
+          }
+
+          function compileStmt(stmt) {
+            emitJunkCluster();
+
+            if (stmt.type === "LocalVarDecl") {
+              const valReg = compileExpr(stmt.init);
+              const localReg = allocReg();
+              emit(OP.MOVE, localReg, valReg, 0);
+              ctx.locals.set(stmt.name, localReg);
+              return;
+            }
+
+            if (stmt.type === "LocalFuncDecl") {
+              const localReg = allocReg();
+              ctx.locals.set(stmt.name, localReg);
+              const fnReg = compileExpr(stmt.fn);
+              emit(OP.MOVE, localReg, fnReg, 0);
+              return;
+            }
+
+            if (stmt.type === "GlobalFuncDecl") {
+              const fnReg = compileExpr(stmt.fn);
+              const cid = addRealConstant(stmt.name);
+              emitConstOp(OP.SETG, fnReg, cid, 0);
+              return;
+            }
+
+            if (stmt.type === "AssignStmt") {
+              const rhsReg = compileExpr(stmt.value);
+              if (stmt.target.type === "Ident") {
+                const info = resolveVar(stmt.target.name);
+                if (info.scope === "local") {
+                  emit(OP.MOVE, info.reg, rhsReg, 0);
+                } else if (info.scope === "upval") {
+                  emit(OP.SETUP, rhsReg, info.depth, info.reg);
+                } else {
+                  const cid = addRealConstant(stmt.target.name);
+                  emitConstOp(OP.SETG, rhsReg, cid, 0);
+                }
+              } else if (stmt.target.type === "MemberExpr") {
+                const objReg = compileExpr(stmt.target.object);
+                const propId = addRealConstant(stmt.target.property);
+                emitConstField3(OP.SETK, objReg, rhsReg, propId);
+              }
+              return;
+            }
+
+            if (stmt.type === "IfStmt") {
+              const endJumpIndices = [];
+              for (let b = 0; b < stmt.branches.length; b++) {
+                const branch = stmt.branches[b];
+                const condReg = compileExpr(branch.cond);
+                const jmpFalseIdx = emit(OP.JMPF, condReg, 0, 0);
+                for (const s of branch.body) {
+                  compileStmt(s);
+                }
+                const jmpEndIdx = emit(OP.JMP, 0, 0, 0);
+                endJumpIndices.push(jmpEndIdx);
+                const falseOffset = protoRecord.rawInst.length - jmpFalseIdx;
+                protoRecord.rawInst[jmpFalseIdx][2] = falseOffset & 255;
+              }
+              if (stmt.alternate) {
+                for (const s of stmt.alternate) {
+                  compileStmt(s);
+                }
+              }
+              const endPos = protoRecord.rawInst.length;
+              for (const idx of endJumpIndices) {
+                protoRecord.rawInst[idx][1] = (endPos - idx) & 255;
+              }
+              return;
+            }
+
+            if (stmt.type === "ReturnStmt") {
+              if (stmt.arg) {
+                const r = compileExpr(stmt.arg);
+                emit(OP.RET, r, 1, 0);
+              } else {
+                emit(OP.RET, 0, 0, 0);
+              }
+              return;
+            }
+
+            if (stmt.type === "ExprStmt") {
+              compileExpr(stmt.expr);
+              return;
+            }
+          }
+
+          for (const st of bodyStmts) {
+            compileStmt(st);
+          }
+          emit(OP.RET, 0, 0, 0);
+          return protoIdx;
+        }
+
+        // Compile root prototype (Prototype 0)
+        compilePrototype([], ast.body, null);
+
+        // Inject 75+ Decoy Constants and Fisher-Yates shuffle the Constant Pool
+        const decoyCount = cryptoRandInt(74, 92);
+        for (let d = 0; d < decoyCount; d++) {
+          const pick = d % 3;
+          if (pick === 0) {
+            const fakeStr = DECOY_STRINGS[cryptoRandInt(0, DECOY_STRINGS.length - 1)] + "_" + cryptoRandInt(10, 999);
+            poolEntries.push({
+              tempId: -1,
+              isReal: false,
+              kind: 3,
+              rawBytes: Array.from(new TextEncoder().encode(fakeStr))
+            });
+          } else if (pick === 1) {
+            poolEntries.push({
+              tempId: -1,
+              isReal: false,
+              kind: 2,
+              rawBytes: Array.from(new TextEncoder().encode(String(cryptoRandInt(100, 999999))))
+            });
+          } else {
+            poolEntries.push({
+              tempId: -1,
+              isReal: false,
+              kind: 1,
+              rawBytes: [d % 2]
+            });
           }
         }
 
-        rawInst.push([OP_DISPATCH, 0, 0, 0]);
-
-        // Encrypt instruction stream with chained 32-bit Feistel + S-Box
-        let chainState = ((schedule.L ^ schedule.R ^ (saltA >>> 0)) >>> 0);
-        const encWords = new Array(rawInst.length);
-        for (let i = 0; i < rawInst.length; i++) {
-          const row = rawInst[i];
-          const plainWord32 = (((row[0] & 255) << 24) | ((row[1] & 255) << 16) | ((row[2] & 255) << 8) | (row[3] & 255)) >>> 0;
-          const cipherWord32 = feistelEncryptWord32(plainWord32, schedule, sbox, chainState);
-          encWords[i] = String(cipherWord32);
-          const rk = schedule.roundKeys[i & 15] >>> 0;
-          chainState = ((rotl32(chainState ^ plainWord32 ^ rk, 9) + ((i + 1) * 2654435761)) >>> 0);
+        for (let i = poolEntries.length - 1; i > 0; i--) {
+          const j = cryptoRandInt(0, i);
+          const tmp = poolEntries[i];
+          poolEntries[i] = poolEntries[j];
+          poolEntries[j] = tmp;
         }
 
-        // Encrypt constant pool entries with per-index Feistel S-Box stream
+        // Build map from tempId -> shuffled 0-based constant index
+        const tempToShuffledIdx = new Map();
+        poolEntries.forEach((entry, shuffledIdx) => {
+          if (entry.isReal && entry.tempId >= 0) {
+            tempToShuffledIdx.set(entry.tempId, shuffledIdx);
+          }
+        });
+
+        // Patch all constant indices across all compiled prototypes
+        let totalInstructions = 0;
+        for (const pr of protos) {
+          for (const patch of pr.constPatchLocations) {
+            const realIdx = tempToShuffledIdx.get(patch.tempId);
+            pr.rawInst[patch.instIdx][patch.field] = realIdx & 255;
+          }
+          totalInstructions += pr.rawInst.length;
+        }
+
+        // Encrypt Constant Pool with per-index Feistel S-Box stream
         const encPoolLua = poolEntries.map((entry, idx) => {
           const eSalt = (idx + 1 + (saltB & 63)) & 255;
           const encArr = encryptConstantBytes(entry.rawBytes, schedule, sbox, eSalt);
           return "{" + entry.kind + ",{" + encArr.join(",") + "}}";
         });
 
+        // Encrypt each Prototype's instruction stream with chained 32-bit Feistel + S-Box
+        const encProtosLua = protos.map((pr, pIdx) => {
+          let chainState = ((schedule.L ^ schedule.R ^ (saltA >>> 0) ^ ((pIdx + 1) * 2654435761)) >>> 0);
+          const words = new Array(pr.rawInst.length);
+          for (let i = 0; i < pr.rawInst.length; i++) {
+            const row = pr.rawInst[i];
+            const plainWord32 = (((row[0] & 255) << 24) | ((row[1] & 255) << 16) | ((row[2] & 255) << 8) | (row[3] & 255)) >>> 0;
+            const cipherWord32 = feistelEncryptWord32(plainWord32, schedule, sbox, chainState);
+            words[i] = String(cipherWord32);
+            const rk = schedule.roundKeys[i & 15] >>> 0;
+            chainState = ((rotl32(chainState ^ plainWord32 ^ rk, 9) + ((i + 1) * 2654435761)) >>> 0);
+          }
+          return "{" + pr.paramCount + "," + pr.regCount + ",{" + words.join(",") + "}}";
+        });
+
+        // Generate valid randomized Lua identifiers
         const used = new Set();
         const vEnv      = makeValidIdent("_v", used);
         const vSched    = makeValidIdent("_v", used);
         const vSbox     = makeValidIdent("_v", used);
         const vInvSbox  = makeValidIdent("_v", used);
         const vPool     = makeValidIdent("_v", used);
-        const vWords    = makeValidIdent("_v", used);
+        const vProtos   = makeValidIdent("_v", used);
+        const vKCache   = makeValidIdent("_v", used);
         const fRotl     = makeValidIdent("_f", used);
         const fRotr     = makeValidIdent("_f", used);
         const fSchedule = makeValidIdent("_f", used);
         const fMakeSBox = makeValidIdent("_f", used);
         const fDecWord  = makeValidIdent("_f", used);
-        const fDecPool  = makeValidIdent("_f", used);
-        const fExecVm   = makeValidIdent("_f", used);
+        const fGetConst = makeValidIdent("_f", used);
+        const fRunProto = makeValidIdent("_f", used);
 
-        const vmCode = [
-          "-- CUTEGIRL LUARMOR // FEISTEL-SBOX ZERO-KEY VM",
+        const vmLua = [
+          "-- CUTEGIRL LUARMOR // TRUE REGISTER VM (ZERO-LOADSTRING)",
           "return(function(" + vEnv + ")",
           "local _G_ENV=" + vEnv + " or (getfenv and getfenv() or _ENV);",
           "local _B=bit32;",
           "if typeof(game)~=\"Instance\" or type(_G_ENV)~=\"table\" then return end;",
-          "local _vLd=_G_ENV.loadstring or loadstring;",
-          "if type(_vLd)~=\"function\" then return end;",
-          "if debug and debug.info then local _vInf=debug.info(_vLd,\"s\");if _vInf and _vInf~=\"[C]\" then while true do task.wait(9) end end end;",
           "local _vKeyRaw=(getgenv and getgenv().script_key) or script_key or _G_ENV.script_key;",
           "if type(_vKeyRaw)~=\"string\" or #_vKeyRaw==0 then return end;",
           "local function " + fRotl + "(_vX,_vN)_vN=_B.band(_vN,31);if _vN==0 then return _vX%4294967296 end;return _B.bor(_B.lshift(_vX,_vN),_B.rshift(_vX,32-_vN))end;",
@@ -748,31 +1338,64 @@
           "return{_vL,_vR,_vRk}end;",
           "local function " + fMakeSBox + "(_vSc)local _vSb={};for _vI=0,255 do _vSb[_vI]=_vI end;local _vSt=_B.bxor(_vSc[1],_vSc[2]);if _vSt==0 then _vSt=2779096485 end;local _vRk=_vSc[3];for _vRnd=0,15 do local _vK=_vRk[_vRnd];_vSt=(_B.bxor(_vSt,_vK)*1664525+1013904223)%4294967296;for _vI=255,1,-1 do _vSt=(" + fRotl + "(_B.bxor(_vSt,_vK),5)+(_vI*2654435761)%4294967296)%4294967296;local _vJ=_vSt%(_vI+1);local _vT=_vSb[_vI];_vSb[_vI]=_vSb[_vJ];_vSb[_vJ]=_vT end end;local _vInv={};for _vK=0,255 do _vInv[_vSb[_vK]]=_vK end;return _vSb,_vInv end;",
           "local function " + fDecWord + "(_vCipher,_vSc,_vInv,_vChain)local _vB0=_B.band(_B.rshift(_vCipher,24),255);local _vB1=_B.band(_B.rshift(_vCipher,16),255);local _vB2=_B.band(_B.rshift(_vCipher,8),255);local _vB3=_B.band(_vCipher,255);local _vRk=_vSc[3];for _vR=3,0,-1 do local _vK=_vRk[_B.band(_vR+_B.band(_vChain,11),15)];local _vK0=_B.band(_B.rshift(_vK,24),255);local _vK1=_B.band(_B.rshift(_vK,16),255);local _vK2=_B.band(_B.rshift(_vK,8),255);local _vK3=_B.band(_vK,255);local _vPb2=_vB0;local _vPb3=_vB1;local _vF0=_vInv[_B.bxor(_vPb2,_vK0)];local _vF1=_vInv[_B.bxor(_vPb3,_vK1)];local _vPb0=_B.bxor(_B.bxor(_vB2,_vF0),_vK2);local _vPb1=_B.bxor(_B.bxor(_vB3,_vF1),_vK3);_vB0=_vPb0;_vB1=_vPb1;_vB2=_vPb2;_vB3=_vPb3 end;local _vW=_B.bor(_B.bor(_B.lshift(_vB0,24),_B.lshift(_vB1,16)),_B.bor(_B.lshift(_vB2,8),_vB3));return _B.bxor(_vW,_vChain)end;",
-          "local function " + fDecPool + "(_vEnt,_vSc,_vSb,_vInv,_vSalt)local _vTp=_vEnt[1];local _vArr=_vEnt[2];local _vRk=_vSc[3];local _vSt=_B.bxor(_B.bxor(_vSc[1],_vRk[_B.band(_vSalt,15)]),(_vSalt*2654435761)%4294967296);local _vOut={};for _vI=1,#_vArr do local _vK=_vRk[_B.band((_vI-1)+_vSalt,15)];_vSt=(" + fRotl + "(_B.bxor(_vSt,_vK),7)+2654435769)%4294967296;local _vMask=_vSb[_B.band(_B.bxor(_B.bxor(_vSt,_B.rshift(_vSt,8)),_B.rshift(_vSt,16)),255)];local _vC=_vArr[_vI];local _vP=_B.bxor(_vInv[_vC] or 0,_vMask);_vOut[_vI]=_vP;_vSt=_B.bxor(_B.bxor(_vSt,(_vC*16777619)%4294967296),((_vP+31)*374761393)%4294967296)end;if _vTp==1 then return _vOut[1]==1 end;local _vCh={};for _vI=1,#_vOut do _vCh[_vI]=string.char(_vOut[_vI])end;local _vStr=table.concat(_vCh);if _vTp==2 then return tonumber(_vStr) or 0 end;return _vStr end;",
-          "local function " + fExecVm + "(_vSc,_vSb,_vInv,_vKP,_vWList)",
-          "local _vChain=_B.bxor(_B.bxor(_vSc[1],_vSc[2])," + saltA + ");local _vRk=_vSc[3];local _vInst={};",
-          "for _vI=1,#_vWList do local _vPw=" + fDecWord + "(_vWList[_vI],_vSc,_vInv,_vChain);_vInst[_vI]={_B.band(_B.rshift(_vPw,24),255),_B.band(_B.rshift(_vPw,16),255),_B.band(_B.rshift(_vPw,8),255),_B.band(_vPw,255)};local _vK=_vRk[_B.band(_vI-1,15)];_vChain=(" + fRotl + "(_B.bxor(_B.bxor(_vChain,_vPw),_vK),9)+(_vI*2654435761)%4294967296)%4294967296 end;",
-          "local _vReg={};for _vR=0,16 do _vReg[_vR]=0 end;local _vAcc={};local _vPc=1;",
-          "while _vPc<=#_vInst do local _vRow=_vInst[_vPc];local _vOp=_vRow[1];local _vA=_vRow[2];local _vB=_vRow[3];local _vC=_vRow[4];_vPc=_vPc+1;",
-          "if _vOp==" + OP_LOAD_SLICE + " then local _vESalt=_B.band(_vB+1+_B.band(" + saltB + ",63),255);_vReg[_vA]=" + fDecPool + "(_vKP[_vB+1],_vSc,_vSb,_vInv,_vESalt)",
-          "elseif _vOp==" + OP_APPEND_BUF + " then _vAcc[#_vAcc+1]=tostring(_vReg[_vA] or \"\")",
-          "elseif _vOp==" + OP_JUNK_ALU then _vReg[_vA]=_B.bxor((_vReg[_vA] or 0)+_vC,_vB)",
-          "elseif _vOp==" + OP_JUNK_NOP then _vReg[_vA]=_B.band((_vReg[_vA] or 0)*3+_vC,65535)",
-          "elseif _vOp==" + OP_JMP_REL then _vPc=_vPc+_vA-1",
-          "elseif _vOp==" + OP_DISPATCH then local _vFn=_vLd(table.concat(_vAcc));if type(_vFn)==\"function\" then return _vFn() end;return nil",
-          "else return nil end end end;",
           "local " + vSched + "=" + fSchedule + "(_vKeyRaw);",
           "local " + vSbox + "," + vInvSbox + "=" + fMakeSBox + "(" + vSched + ");",
           "local " + vPool + "={" + encPoolLua.join(",") + "};",
-          "local " + vWords + "={" + encWords.join(",") + "};",
-          "return " + fExecVm + "(" + vSched + "," + vSbox + "," + vInvSbox + "," + vPool + "," + vWords + ")",
+          "local " + vProtos + "={" + encProtosLua.join(",") + "};",
+          "local " + vKCache + "={};",
+          "local function " + fGetConst + "(_vIdx)",
+          "if " + vKCache + "[_vIdx]~=nil then if " + vKCache + "[_vIdx]==_vKCache then return nil end;return " + vKCache + "[_vIdx] end;",
+          "local _vEnt=" + vPool + "[_vIdx+1];local _vTp=_vEnt[1];local _vArr=_vEnt[2];local _vSalt=_B.band(_vIdx+1+_B.band(" + saltB + ",63),255);",
+          "local _vRk=" + vSched + "[3];local _vSt=_B.bxor(_B.bxor(" + vSched + "[1],_vRk[_B.band(_vSalt,15)]),(_vSalt*2654435761)%4294967296);",
+          "local _vOut={};for _vI=1,#_vArr do local _vK=_vRk[_B.band((_vI-1)+_vSalt,15)];_vSt=(" + fRotl + "(_B.bxor(_vSt,_vK),7)+2654435769)%4294967296;local _vMask=" + vSbox + "[_B.band(_B.bxor(_B.bxor(_vSt,_B.rshift(_vSt,8)),_B.rshift(_vSt,16)),255)];local _vC=_vArr[_vI];local _vP=_B.bxor(" + vInvSbox + "[_vC] or 0,_vMask);_vOut[_vI]=_vP;_vSt=_B.bxor(_B.bxor(_vSt,(_vC*16777619)%4294967296),((_vP+31)*374761393)%4294967296)end;",
+          "local _vVal;if _vTp==0 then _vVal=nil elseif _vTp==1 then _vVal=(_vOut[1]==1) else local _vCh={};for _vI=1,#_vOut do _vCh[_vI]=string.char(_vOut[_vI])end;local _vStr=table.concat(_vCh);if _vTp==2 then _vVal=tonumber(_vStr) or 0 else _vVal=_vStr end end;",
+          "if _vVal==nil then " + vKCache + "[_vIdx]=_vKCache else " + vKCache + "[_vIdx]=_vVal end;return _vVal end;",
+          "local function " + fRunProto + "(_vPIdx,_vParentFrame,_vArgs)",
+          "local _vPr=" + vProtos + "[_vPIdx+1];local _vWList=_vPr[3];",
+          "local _vChain=_B.bxor(_B.bxor(" + vSched + "[1]," + vSched + "[2]),_B.bxor(" + saltA + ",((_vPIdx+1)*2654435761)%4294967296));",
+          "local _vRk=" + vSched + "[3];local _vInst={};",
+          "for _vI=1,#_vWList do local _vPw=" + fDecWord + "(_vWList[_vI]," + vSched + "," + vInvSbox + ",_vChain);_vInst[_vI]={_B.band(_B.rshift(_vPw,24),255),_B.band(_B.rshift(_vPw,16),255),_B.band(_B.rshift(_vPw,8),255),_B.band(_vPw,255)};local _vK=_vRk[_B.band(_vI-1,15)];_vChain=(" + fRotl + "(_B.bxor(_B.bxor(_vChain,_vPw),_vK),9)+(_vI*2654435761)%4294967296)%4294967296 end;",
+          "local _vReg={};for _vP=1,_vPr[1] do _vReg[_vP-1]=_vArgs[_vP] end;",
+          "local _vFrame={reg=_vReg,parent=_vParentFrame};local _vArgQ={};local _vPc=1;",
+          "while _vPc<=#_vInst do local _vRow=_vInst[_vPc];local _vOp=_vRow[1];local _vA=_vRow[2];local _vB=_vRow[3];local _vC=_vRow[4];_vPc=_vPc+1;",
+          "if _vOp==" + OP.LOADK + " then _vReg[_vA]=" + fGetConst + "(_vB)",
+          "elseif _vOp==" + OP.MOVE + " then _vReg[_vA]=_vReg[_vB]",
+          "elseif _vOp==" + OP.GETG + " then local _vNm=" + fGetConst + "(_vB);_vReg[_vA]=_G_ENV[_vNm]",
+          "elseif _vOp==" + OP.SETG + " then local _vNm=" + fGetConst + "(_vB);_G_ENV[_vNm]=_vReg[_vA]",
+          "elseif _vOp==" + OP.GETUP + " then local _vUp=_vFrame;for _vD=1,_vB do _vUp=_vUp and _vUp.parent end;_vReg[_vA]=_vUp and _vUp.reg[_vC] or nil",
+          "elseif _vOp==" + OP.SETUP + " then local _vUp=_vFrame;for _vD=1,_vB do _vUp=_vUp and _vUp.parent end;if _vUp then _vUp.reg[_vC]=_vReg[_vA] end",
+          "elseif _vOp==" + OP.GETK + " then local _vObj=_vReg[_vB];local _vKey=" + fGetConst + "(_vC);_vReg[_vA]=(_vObj~=nil) and _vObj[_vKey] or nil",
+          "elseif _vOp==" + OP.SETK + " then local _vObj=_vReg[_vA];local _vKey=" + fGetConst + "(_vC);if _vObj~=nil then _vObj[_vKey]=_vReg[_vB] end",
+          "elseif _vOp==" + OP.SELF + " then local _vObj=_vReg[_vB];local _vKey=" + fGetConst + "(_vC);_vReg[_vA]=(_vObj~=nil) and _vObj[_vKey] or nil",
+          "elseif _vOp==" + OP.PUSHARG + " then _vArgQ[#_vArgQ+1]=_vReg[_vA]",
+          "elseif _vOp==" + OP.CALL + " then local _vFn=_vReg[_vB];local _vArgsCall={};local _vTotal=#_vArgQ;local _vStart=_vTotal-_vC+1;for _vK=1,_vC do _vArgsCall[_vK]=_vArgQ[_vStart+_vK-1];_vArgQ[_vStart+_vK-1]=nil end;if type(_vFn)==\"function\" then _vReg[_vA]=_vFn(table.unpack(_vArgsCall,1,_vC)) else _vReg[_vA]=nil end",
+          "elseif _vOp==" + OP.CLOSURE + " then local _vChildIdx=_vB;_vReg[_vA]=function(...)return " + fRunProto + "(_vChildIdx,_vFrame,{...})end",
+          "elseif _vOp==" + OP.ADD + " then _vReg[_vA]=(_vReg[_vB] or 0)+(_vReg[_vC] or 0)",
+          "elseif _vOp==" + OP.SUB + " then _vReg[_vA]=(_vReg[_vB] or 0)-(_vReg[_vC] or 0)",
+          "elseif _vOp==" + OP.MUL + " then _vReg[_vA]=(_vReg[_vB] or 0)*(_vReg[_vC] or 0)",
+          "elseif _vOp==" + OP.DIV + " then _vReg[_vA]=(_vReg[_vB] or 0)/(_vReg[_vC] or 1)",
+          "elseif _vOp==" + OP.EQ + " then _vReg[_vA]=(_vReg[_vB]==_vReg[_vC])",
+          "elseif _vOp==" + OP.NEQ + " then _vReg[_vA]=(_vReg[_vB]~=_vReg[_vC])",
+          "elseif _vOp==" + OP.LT + " then _vReg[_vA]=(_vReg[_vB]<_vReg[_vC])",
+          "elseif _vOp==" + OP.LE + " then _vReg[_vA]=(_vReg[_vB]<=_vReg[_vC])",
+          "elseif _vOp==" + OP.UNM + " then _vReg[_vA]=-(_vReg[_vB] or 0)",
+          "elseif _vOp==" + OP.NOT + " then _vReg[_vA]=(not _vReg[_vB])",
+          "elseif _vOp==" + OP.JMP + " then _vPc=_vPc+_vA-1",
+          "elseif _vOp==" + OP.JMPF + " then if not _vReg[_vA] then _vPc=_vPc+_vB-1 end",
+          "elseif _vOp==" + OP.JMPT + " then if _vReg[_vA] then _vPc=_vPc+_vB-1 end",
+          "elseif _vOp==" + OP.RET + " then if _vB==1 then return _vReg[_vA] end;return nil",
+          "elseif _vOp==" + OP.JUNK_ALU + " then _vReg[_vA]=_B.bxor((_vReg[_vA] or 0)+_vC,_vB)",
+          "elseif _vOp==" + OP.JUNK_NOP + " then _vReg[_vA]=_B.band((_vReg[_vA] or 0)*3+_vC,65535)",
+          "else return nil end end end;",
+          "return " + fRunProto + "(0,nil,{})",
           "end)(getfenv and getfenv() or _ENV)"
         ];
 
         return {
-          code: vmCode.join(""),
-          opCount: rawInst.length,
-          constCount: poolEntries.length
+          code: vmLua.join(""),
+          opCount: totalInstructions,
+          constCount: poolEntries.length,
+          protoCount: protos.length
         };
       }
 
@@ -821,11 +1444,18 @@
           syncSecretKey(key);
         }
 
-        const compiled = compileHardenedVm(src, key);
-        $("vmOut").value = compiled.code;
-        $("vmMetrics").textContent = compiled.opCount + " OPS / " + compiled.constCount + " CONSTS";
-        updateByteSize("vmOut");
-        setStat("COMPILED (" + compiled.opCount + " OPS)");
+        try {
+          const tokens = tokenizeLuau(src);
+          const ast = parseLuauAST(tokens);
+          const compiled = compileAstToRegisterVM(ast, key);
+          $("vmOut").value = compiled.code;
+          $("vmMetrics").textContent = compiled.opCount + " OPS / " + compiled.constCount + " CONSTS";
+          updateByteSize("vmOut");
+          setStat("VM COMPILED (" + compiled.opCount + " OPS)");
+        } catch (err) {
+          setStat("PARSE ERROR");
+          $("vmOut").value = "-- COMPILE ERROR: " + (err && err.message ? err.message : String(err));
+        }
       }
 
       function unlockGate() {
